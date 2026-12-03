@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
 """
-pipeline_end2end.py —— DualFusion 端到端流水线模板
+pipeline_end2end.py — DualFusion end-to-end pipeline template
 =====================================================
-从单个电池 .pkl 文件出发,一条命令走完全流程:
-  原始 .pkl → ① 五维物理特征提取 → ② 充放电曲线重采样(论文口径)
-  → ③ 训练样本构建 → ④ DualFusion 模型训练 → ⑤ per-cycle 评估 → ⑥ 结果输出
+From a single battery .pkl file, one command runs the full pipeline:
+  raw .pkl -> (1) five-dimensional physical feature extraction -> (2) charge/discharge curve resampling (paper protocol)
+  -> (3) training sample construction -> (4) DualFusion model training -> (5) per-cycle evaluation -> (6) output
 
-用法示例:
+Usage example:
   python pipeline_end2end.py --pkl d:/workspace/baseline/dataset/CALB/CALB_0_B182.pkl \
       --model CPMLP --et 100 --epochs 100 --out runs/calb_b182
 
-说明:
-  * 特征提取调用 01_特征提取代码 的通用模块(与论文缓存生成器同一套算法,已验证逐值一致)
-  * 曲线重采样/归一化与 BatteryLife 官方 data_loader 算法一致(充/放各 150 点插值拼接成 300 点,
-    V 按最大值归一、I/Q 按标称容量归一)
-  * 单电池演示模式: 样本 = "前 i 个循环 → 寿命标签",按循环索引 8:1:1 划分训练/验证/测试,
-    用于模板验证与快速试验;论文级结果需在完整数据集上按官方划分训练(见 03_训练与评估脚本)
-  * 注意: 单电池模式下所有样本的寿命标签相同(同一块电池),模型将退化为均值预测
-    (per-cycle MAPE ≈ 50% 属预期现象);换用 --pkl 指向多电池数据集训练才有区分度。
-  * 已实测: 本流水线第①步特征提取与官方缓存(cached_features/abc)逐值最大差 0.0
+Notes:
+  * Feature extraction calls the shared modules in 01_data_and_features (same algorithm as the paper's cache generator, verified value-by-value)
+  * Curve resampling/normalization matches the official BatteryLife data_loader algorithm (charge/discharge each interpolated to 150 points and concatenated into 300 points,
+    V normalized by its maximum, I/Q normalized by nominal capacity)
+  * Single-battery demo mode: samples = "first i cycles -> lifetime label", split 8:1:1 by cycle index into train/val/test,
+    for template validation and quick experiments; paper-grade results require training on the full dataset with the official split (see 03_main_experiments)
+  * Note: in single-battery mode all samples share the same lifetime label (same battery), so the model degenerates into mean prediction
+    (per-cycle MAPE ~ 50% is expected); point --pkl at a multi-battery dataset for meaningful training.
+  * Verified: step (1) feature extraction of this pipeline matches the official cache (cached_features/abc) with a maximum per-value difference of 0.0
 """
 import argparse, os, sys, json, pickle, math, time
 import numpy as np
@@ -26,9 +26,9 @@ import torch
 import torch.nn as nn
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(ROOT, '01_数据集与特征提取(第2节)'))
-sys.path.insert(0, os.path.join(ROOT, '02_DualFusion网络代码(第3节)'))
-sys.path.insert(0, os.path.join(ROOT, '02_DualFusion网络代码(第3节)', 'models'))
+sys.path.insert(0, os.path.join(ROOT, '01_data_and_features'))
+sys.path.insert(0, os.path.join(ROOT, '02_models'))
+sys.path.insert(0, os.path.join(ROOT, '02_models', 'models'))
 
 from feature_extraction.dvdt import extract_dvdt
 from feature_extraction.dqdv import extract_dqdv
@@ -37,7 +37,7 @@ from feature_extraction.resistance import extract_resistance
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 # ============================================================
-# ① 特征提取(与 extract_abc_for_batterylife.py 同一口径, step=5, N=5)
+# (1) Feature extraction (same protocol as extract_abc_for_batterylife.py, step=5, N=5)
 # ============================================================
 def extract_abc_one_cycle(cycle, step=5, N=5):
     try:
@@ -55,13 +55,13 @@ def extract_abc_one_cycle(cycle, step=5, N=5):
         return np.zeros(5, dtype=np.float32)
 
 # ============================================================
-# ② 曲线重采样(与官方 data_loader.get_charge_discharge_curves 算法一致)
+# (2) Curve resampling (same algorithm as the official data_loader.get_charge_discharge_curves)
 # ============================================================
 NEED_KEYS = ['current_in_A', 'voltage_in_V', 'charge_capacity_in_Ah',
              'discharge_capacity_in_Ah', 'time_in_s']
 
 def _resample(x, target_len):
-    """官方 resample_charge_discharge_curves: 线性插值到 target_len 点"""
+    """Official resample_charge_discharge_curves: linear interpolation to target_len points"""
     if len(x) == 0:
         return np.zeros(target_len)
     raw = np.arange(1, len(x) + 1)
@@ -69,7 +69,7 @@ def _resample(x, target_len):
     return np.interp(interp, raw, np.asarray(x, dtype=np.float64))
 
 def build_curves(pkl_path, et=100, eol=None):
-    """返回 (n_cycles, 3, 300) 曲线数组,与官方口径一致"""
+    """Return the (n_cycles, 3, 300) curve array, matching the official protocol"""
     with open(pkl_path, 'rb') as f:
         data = pickle.load(f)
     name = os.path.basename(pkl_path)
@@ -84,7 +84,7 @@ def build_curves(pkl_path, et=100, eol=None):
 
     curves = []
     charge_first = name.startswith(('RWTH', 'CALB_0', 'CALB_25', 'CALB_45', 'ZN-coin'))
-    # ZN-coin 特殊: 部分文件先放电,按官方近似(名称不在先放电清单时按先放电处理)
+    # ZN-coin special case: some files discharge first; per the official approximation (files not in the discharge-first list are treated as discharge-first)
     for ci in range(min(et, len(data['cycle_data']), int(eol))):
         c = data['cycle_data'][ci]
         V = np.array(c['voltage_in_V'], dtype=np.float64)
@@ -92,7 +92,7 @@ def build_curves(pkl_path, et=100, eol=None):
         Qc = np.array(c['charge_capacity_in_Ah'], dtype=np.float64)
         Qd = np.array(c['discharge_capacity_in_Ah'], dtype=np.float64)
         Ic = I / nominal
-        # 官方: 负容量异常→NaN→bfill
+        # Official: negative-capacity anomaly -> NaN -> bfill
         Qc = np.where(Qc < 0, np.nan, Qc)
         Qd = np.where(Qd < 0, np.nan, Qd)
         Qc = pd_bfill(Qc); Qd = pd_bfill(Qd)
@@ -137,7 +137,7 @@ def pd_bfill(a):
     return out
 
 # ============================================================
-# ③ 样本构建: 前 i 个循环 → 寿命标签(与官方 read_samples 一致, 不含增强)
+# (3) Sample construction: first i cycles -> lifetime label (consistent with the official read_samples, without augmentation)
 # ============================================================
 def build_samples(curves, phys, et, eol):
     n = min(et, int(eol)) - 2
@@ -152,7 +152,7 @@ def build_samples(curves, phys, et, eol):
     return (torch.tensor(X), torch.tensor(M), torch.tensor(P), torch.tensor(Y))
 
 # ============================================================
-# ④ DualFusion 模型加载
+# (4) DualFusion model loading
 # ============================================================
 def load_model(model_name, d_model, d_ff, e_layers, d_layers, dropout, et, phys_hidden=16):
     from types import SimpleNamespace
@@ -174,7 +174,7 @@ def load_model(model_name, d_model, d_ff, e_layers, d_layers, dropout, et, phys_
     return Model(cfg).float().to(DEVICE)
 
 # ============================================================
-# ⑤ 训练(论文口径: MSE / Adam / val-MAPE 早停 / label_scaler 逆变换)
+# (5) Training (paper protocol: MSE / Adam / val-MAPE early stop / label_scaler inverse transform)
 # ============================================================
 def mape_orig(pred, label, scaler):
     p = scaler.inverse_transform(pred.reshape(-1, 1)).flatten()
@@ -220,7 +220,7 @@ def train(model, X, M, P, Y, args):
     return model, scaler
 
 # ============================================================
-# ⑥ per-cycle 评估(N=1..et)
+# (6) per-cycle evaluation (N=1..et)
 # ============================================================
 def evaluate(model, curves, phys, et, eol, scaler):
     model.eval()
@@ -240,12 +240,12 @@ def evaluate(model, curves, phys, et, eol, scaler):
     return rows
 
 # ============================================================
-# 主流程
+# Main pipeline
 # ============================================================
 def main():
-    ap = argparse.ArgumentParser(description='DualFusion 端到端流水线')
+    ap = argparse.ArgumentParser(description='DualFusion end-to-end pipeline')
     ap.add_argument('--pkl', required=True)
-    ap.add_argument('--eol', type=float, default=None, help='电池寿命(默认取 pkl 循环数;论文训练时取自 Life labels)')
+    ap.add_argument('--eol', type=float, default=None, help='battery lifetime (defaults to the number of pkl cycles; taken from Life labels during paper training)')
     ap.add_argument('--model', default='CPMLP', choices=['CPMLP', 'CPGRU', 'CPLSTM', 'CPTransformer'])
     ap.add_argument('--et', type=int, default=100)
     ap.add_argument('--epochs', type=int, default=100)
@@ -263,31 +263,31 @@ def main():
     torch.manual_seed(args.seed); np.random.seed(args.seed)
     os.makedirs(args.out, exist_ok=True)
     bid = os.path.basename(args.pkl).replace('.pkl', '')
-    print(f'== DualFusion 端到端流水线 | 电池: {bid} | 模型: {args.model} | 设备: {DEVICE} ==')
+    print(f'== DualFusion end-to-end pipeline | battery: {bid} | model: {args.model} | device: {DEVICE} ==')
 
-    # ① 特征提取(与缓存生成器同一口径: BatteryDataLoader 加载 → 逐循环提取)
+    # (1) Feature extraction (same protocol as the cache generator: load via BatteryDataLoader -> extract per cycle)
     t0 = time.time()
     from data_loader import BatteryDataLoader
     battery = BatteryDataLoader().load(args.pkl)
     abc = np.stack([extract_abc_one_cycle(c) for c in battery.cycles])
     np.save(os.path.join(args.out, f'{bid}_abc.npy'), abc)
-    print(f'[1/6] 特征提取完成: {abc.shape[0]} 循环 × 5 维 → {bid}_abc.npy ({time.time()-t0:.1f}s)')
+    print(f'[1/6] feature extraction done: {abc.shape[0]} cycles x 5 dims -> {bid}_abc.npy ({time.time()-t0:.1f}s)')
 
-    # ② 曲线重采样
+    # (2) Curve resampling
     t0 = time.time()
     eol = args.eol if args.eol else len(battery.cycles)
     curves = build_curves(args.pkl, et=args.et, eol=eol)
-    print(f'[2/6] 曲线重采样完成: {curves.shape[0]} 循环 × 3 通道 × 300 点 ({time.time()-t0:.1f}s)')
+    print(f'[2/6] curve resampling done: {curves.shape[0]} cycles x 3 channels x 300 points ({time.time()-t0:.1f}s)')
 
-    # ③ 样本构建
+    # (3) Sample construction
     X, M, P, Y = build_samples(curves, abc, args.et, eol)
-    print(f'[3/6] 样本构建完成: {len(Y)} 个样本 (前 i 个循环 → 寿命 {eol:.0f})')
+    print(f'[3/6] sample construction done: {len(Y)} samples (first i cycles -> lifetime {eol:.0f})')
 
-    # ④⑤ 模型 + 训练
+    # (4)(5) Model + training
     model = load_model(args.model, args.d_model, args.d_ff, args.e_layers, args.d_layers,
                        args.dropout, args.et)
     n_param = sum(p.numel() for p in model.parameters())
-    print(f'[4/6] {args.model}_Dual 构建完成: {n_param:,} 参数')
+    print(f'[4/6] {args.model}_Dual built: {n_param:,} parameters')
     t0 = time.time()
     model, scaler = train(model, X, M, P, Y, args)
     if model is None:
@@ -296,21 +296,21 @@ def main():
                os.path.join(args.out, f'{bid}_{args.model}_Dual.pth'))
     with open(os.path.join(args.out, 'args.json'), 'w') as f:
         json.dump(vars(args), f, indent=2, default=str)
-    print(f'[5/6] 训练完成: val-MAPE 最优 {scaler is not None} ({time.time()-t0:.1f}s)')
+    print(f'[5/6] training done: best val-MAPE {scaler is not None} ({time.time()-t0:.1f}s)')
 
-    # ⑥ 评估
+    # (6) Evaluation
     rows = evaluate(model, curves, abc, args.et, eol, scaler)
     with open(os.path.join(args.out, f'{bid}_per_cycle.csv'), 'w') as f:
         f.write('cycle,mape,rmse\n')
         for r in rows:
             f.write(f'{r[0]},{r[1]:.4f},{r[2]:.2f}\n')
-    print(f'[6/6] 评估完成 → {bid}_per_cycle.csv')
-    print('\n== per-cycle MAPE(N=10/50/100, 取最小) ==')
+    print(f'[6/6] evaluation done -> {bid}_per_cycle.csv')
+    print('\n== per-cycle MAPE (N=10/50/100, min over N) ==')
     for n in [10, 50, 100]:
         rr = [r for r in rows if r[0] <= n]
         best = min(rr, key=lambda r: r[1])
         print(f'  N={n:3d}: MAPE={best[1]:.4f}')
-    print(f'输出目录: {args.out}')
+    print(f'Output directory: {args.out}')
 
 if __name__ == '__main__':
     main()

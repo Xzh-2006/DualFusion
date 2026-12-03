@@ -1,28 +1,28 @@
-DualFusion: Degradation-Informed Dual-Level Fusion for Early Battery Cycle-Life Prediction
+# DualFusion: Degradation-Informed Dual-Level Fusion for Early Battery Cycle-Life Prediction
 
 Official code, processed physics features, and pretrained checkpoints for the DualFusion paper.
 
-> Paper status: in submission. The final citation will be added here upon acceptance.
-> Chinese archive overview: [00_总说明.md](00_总说明.md).
+> **Paper status:** in submission. The final citation will be added here upon acceptance.
+> A per-file overview of the repository is available in [00_OVERVIEW.md](00_OVERVIEW.md).
 
-Overview
+## Overview
 
-DualFusion predicts the **total cycle life of a battery from early-cycle data** (the first 100 cycles), evaluated across four battery chemistries: Li-ion (10 public sources), Na-ion, Zn-ion, and LFP (CALB).
+DualFusion predicts the **total cycle life of a battery from early-cycle data** (the first 100 cycles), evaluated across four battery chemistries: **Li-ion** (10 public sources), **Na-ion**, **Zn-ion**, and **LFP** (CALB).
 
 Key ideas:
 
-- Physics features (ABC) — five per-cycle, degradation-informed features are extracted from raw cycling curves: IR drop, dV/dt plateau mean, dV/dt end-of-discharge peak, ICA (dQ/dV) peak height, and internal resistance R. Feature windows are configured per chemistry system in [`profiles.py`](01_数据集与特征提取(第2节)/feature_extraction/profiles.py).
-- Dual-level fusion — the physics features are injected twice into each backbone: *EmbedAdd* (a per-cycle physics embedding added into the temporal embedding) and *LateFusion* (a pooled physics vector concatenated at the prediction head). `fusion_path ∈ {both, embed, late, concat}` selects the fusion variants used in the ablation study.
-- Four backbones — CPMLP, CPGRU, CPLSTM, CPTransformer, all sharing the same DualFusion structure.
+- **Physics features (ABC)** — five per-cycle, degradation-informed features are extracted from raw cycling curves: IR drop, dV/dt plateau mean, dV/dt end-of-discharge peak, ICA (dQ/dV) peak height, and internal resistance R. Feature windows are configured per chemistry system in [`profiles.py`](01_data_and_features/feature_extraction/profiles.py).
+- **Dual-level fusion** — the physics features are injected twice into each backbone: *EmbedAdd* (a per-cycle physics embedding added into the temporal embedding) and *LateFusion* (a pooled physics vector concatenated at the prediction head). `fusion_path ∈ {both, embed, late, concat}` selects the fusion variants used in the ablation study.
+- **Four backbones** — CPMLP, CPGRU, CPLSTM, CPTransformer, all sharing the same DualFusion structure.
 
-Repository structure
+## Repository structure
 
 | Path | Contents | Paper |
 |------|----------|-------|
-| [`01_数据集与特征提取(第2节)/`](01_数据集与特征提取(第2节)/) | dataset loading, curve resampling (300-point charge/discharge), five-dim physics feature extraction, feature-cache generator | Sec. 2.2, 4.1 |
-| [`02_DualFusion网络代码(第3节)/`](02_DualFusion网络代码(第3节)/) | the four Dual models, Transformer layer dependencies, `fusion.py` | Sec. 3.3–3.5 |
-| [`03_主实验代码(第4节)/`](03_主实验代码(第4节)/) | four-dataset training/evaluation + Li-ion 10-source protocol (DualFusion and pure baselines) | Sec. 4 |
-| [`04_消融实验代码(第5节)/`](04_消融实验代码(第5节)/) | ablation chains for CALB/Na-ion/Zn-ion + Li-ion 10-source feature/path ablations | Sec. 5 |
+| [`01_data_and_features/`](01_data_and_features/) | dataset loading, curve resampling (300-point charge/discharge), five-dim physics feature extraction, feature-cache generator | Sec. 2.2, 4.1 |
+| [`02_models/`](02_models/) | the four Dual models, Transformer layer dependencies, `fusion.py` | Sec. 3.3–3.5 |
+| [`03_main_experiments/`](03_main_experiments/) | four-dataset training/evaluation + Li-ion 10-source protocol (DualFusion and pure baselines) | Sec. 4 |
+| [`04_ablation_studies/`](04_ablation_studies/) | ablation chains for CALB/Na-ion/Zn-ion + Li-ion 10-source feature/path ablations | Sec. 5 |
 | [`pipeline_end2end.py`](pipeline_end2end.py) | single-battery end-to-end demo (features → resampling → training → evaluation) | Quick start |
 
 ## Datasets
@@ -47,7 +47,7 @@ data/dataset/
 
 ### Li-ion: the 10-source final protocol
 
-The final paper protocol uses 10 public Li-ion sources. `ISU_ILCC` and `MICH_EXP` are removed at runtime by [`exclude_isuilcc_michexp.py`](03_主实验代码(第4节)/Li-ion10源/exclude_isuilcc_michexp.py) (data-quality audit; see the paper for rationale). Official split after exclusion: **585 cells = 359 train / 114 val / 112 test**.
+The final paper protocol uses 10 public Li-ion sources. `ISU_ILCC` and `MICH_EXP` are removed at runtime by [`exclude_isuilcc_michexp.py`](03_main_experiments/Li-ion_10_sources/exclude_isuilcc_michexp.py) (data-quality audit; see the paper for rationale). Official split after exclusion: **585 cells = 359 train / 114 val / 112 test**.
 
 | Source | train | val | test | total |
 |--------|------:|----:|-----:|------:|
@@ -76,10 +76,10 @@ UL-PUR has no official val/test split, so per-source evaluation covers the other
 
 ### Physics feature cache
 
-`data/cached_features/abc_v2/{battery_id}.npy` holds the per-cycle 5-dim ABC features for every battery (~39 MB in total; one file per cell). It is small, so we recommend committing it to the repo. To regenerate it, edit the `dataset_root` in [`extract_abc_for_batterylife.py`](01_数据集与特征提取(第2节)/extract_abc_for_batterylife.py) and run:
+`data/cached_features/abc_v2/{battery_id}.npy` holds the per-cycle 5-dim ABC features for every battery (~39 MB in total; one file per cell). It is small, so we recommend committing it to the repo. To regenerate it, edit the `dataset_root` in [`extract_abc_for_batterylife.py`](01_data_and_features/extract_abc_for_batterylife.py) and run:
 
 ```bash
-python "01_数据集与特征提取(第2节)/extract_abc_for_batterylife.py"
+python "01_data_and_features/extract_abc_for_batterylife.py"
 ```
 
 ## Setup
@@ -110,7 +110,7 @@ The scripts were archived from the original experimental machine and contain abs
 |----------|------------------|--------|
 | BatteryLife repo | `sys.path.insert(0, ...)` / `os.chdir(...)` at the top of the `03/` and `04/` scripts | your BatteryLife clone |
 | Dataset root | `root_path` in the training scripts | `data/dataset` |
-| Feature cache | `_ABC_DIR` in [`01_数据集与特征提取(第2节)/data_provider/data_loader.py`](01_数据集与特征提取(第2节)/data_provider/data_loader.py) | `data/cached_features/abc_v2` |
+| Feature cache | `_ABC_DIR` in [`01_data_and_features/data_provider/data_loader.py`](01_data_and_features/data_provider/data_loader.py) | `data/cached_features/abc_v2` |
 | Checkpoint dirs | `CKPT_ROOT` / `CKPT` in train/eval scripts | wherever you keep weights |
 | Output dirs | `OUT_DIR` / `BASE` in eval scripts | wherever you want reports |
 
@@ -130,7 +130,7 @@ This runs the full chain on one cell: physics feature extraction → 300-point c
 ### Four-dataset DualFusion (Table 1 / Fig. 3)
 
 ```bash
-python "03_主实验代码(第4节)/train_phys_final.py" \
+python "03_main_experiments/train_phys_final.py" \
     --datasets CALB NAion ZN-coin MIX_large \
     --models CPMLP CPGRU CPLSTM \
     --feats A B C ABC --seeds 42 2021 2024 --tag ABCV2
@@ -141,22 +141,22 @@ Training protocol (as in the paper): MSE loss + Adam, early stopping on validati
 Evaluation:
 
 ```bash
-python "03_主实验代码(第4节)/eval_phys_final_abcv2.py"
+python "03_main_experiments/eval_phys_final_abcv2.py"
 ```
 
 ### Li-ion 10-source protocol (Fig. 4 / Sec. 4.3)
 
 | Script | Purpose |
 |--------|---------|
-| [`train_dual_10src.py`](03_主实验代码(第4节)/Li-ion10源/train_dual_10src.py) | DualFusion, four backbones, 10-source protocol (applies the exclusion patch automatically) |
-| [`train_pure_10src.py`](03_主实验代码(第4节)/Li-ion10源/train_pure_10src.py) | pure baselines (no physics features), same protocol |
-| [`eval_dual_10src.py`](03_主实验代码(第4节)/Li-ion10源/eval_dual_10src.py) / [`eval_pure_10src.py`](03_主实验代码(第4节)/Li-ion10源/eval_pure_10src.py) | per-source, per-cell evaluation at N=100 (asserts 436 samples) |
+| [`train_dual_10src.py`](03_main_experiments/Li-ion_10_sources/train_dual_10src.py) | DualFusion, four backbones, 10-source protocol (applies the exclusion patch automatically) |
+| [`train_pure_10src.py`](03_main_experiments/Li-ion_10_sources/train_pure_10src.py) | pure baselines (no physics features), same protocol |
+| [`eval_dual_10src.py`](03_main_experiments/Li-ion_10_sources/eval_dual_10src.py) / [`eval_pure_10src.py`](03_main_experiments/Li-ion_10_sources/eval_pure_10src.py) | per-source, per-cell evaluation at N=100 (asserts 436 samples) |
 
 ```bash
-python "03_主实验代码(第4节)/Li-ion10源/train_dual_10src.py"
-python "03_主实验代码(第4节)/Li-ion10源/train_pure_10src.py"
-python "03_主实验代码(第4节)/Li-ion10源/eval_dual_10src.py"
-python "03_主实验代码(第4节)/Li-ion10源/eval_pure_10src.py"
+python "03_main_experiments/Li-ion_10_sources/train_dual_10src.py"
+python "03_main_experiments/Li-ion_10_sources/train_pure_10src.py"
+python "03_main_experiments/Li-ion_10_sources/eval_dual_10src.py"
+python "03_main_experiments/Li-ion_10_sources/eval_pure_10src.py"
 ```
 
 > MIX_large training at `et=100` is memory-hungry; the scripts assume the full set of cells fits in RAM on the original machine.
@@ -166,20 +166,19 @@ python "03_主实验代码(第4节)/Li-ion10源/eval_pure_10src.py"
 CALB / Na-ion / Zn-ion fusion-path chains (EmbedAdd / LateFusion / DualFusion variants):
 
 ```bash
-sh "04_消融实验代码(第5节)/run_ablation_calb.sh"
-sh "04_消融实验代码(第5节)/run_ablation_naion.sh"
-sh "04_消融实验代码(第5节)/run_ablation_zn.sh"
-sh "04_消融实验代码(第5节)/run_ablation_eval.sh"
+sh "04_ablation_studies/run_ablation_calb.sh"
+sh "04_ablation_studies/run_ablation_naion.sh"
+sh "04_ablation_studies/run_ablation_zn.sh"
+sh "04_ablation_studies/run_ablation_eval.sh"
 ```
 
 Li-ion 10-source ablations:
 
 | Script | Purpose |
 |--------|---------|
-| [`train_feat_noISU.py`](04_消融实验代码(第5节)/Li-ion10源/train_feat_noISU.py) | feature ablation: A / B / C / ABC |
-| [`train_path_noISU.py`](04_消融实验代码(第5节)/Li-ion10源/train_path_noISU.py) | fusion-path ablation: EmbedAdd / LateFusion / DualFusion |
-| [`eval_ablation_noISU.py`](04_消融实验代码(第5节)/Li-ion10源/eval_ablation_noISU.py) | ablation evaluation |
-| `汇总特征消融表.py` / `汇总路径消融表.py` | assemble the ablation tables |
+| [`train_feat_noISU.py`](04_ablation_studies/Li-ion_10_sources/train_feat_noISU.py) | feature ablation: A / B / C / ABC |
+| [`train_path_noISU.py`](04_ablation_studies/Li-ion_10_sources/train_path_noISU.py) | fusion-path ablation: EmbedAdd / LateFusion / DualFusion |
+| [`eval_ablation_noISU.py`](04_ablation_studies/Li-ion_10_sources/eval_ablation_noISU.py) | ablation evaluation |
 
 ## Pretrained checkpoints
 
