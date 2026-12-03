@@ -1,0 +1,52 @@
+# ===================== Python =====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ================= Virtual environments ============
+env/
+venv/
+.venv/
+ENV/
+
+# ============ Raw datasets (too large for Git) =====
+# Download from Hugging Face / Zenodo, see README "Datasets"
+data/dataset/
+data/raw/
+dataset/
+
+# ========== Feature cache (regenerable, ~39 MB) ====
+# Commit it if you keep it in the repo:
+# data/cached_features/   <- do NOT ignore if you want to ship the cache
+
+# ========== Model checkpoints & experiment outputs =
+checkpoints/
+checkpoints*/
+*.pt
+*.pth
+*.ckpt
+*.bin
+runs/
+results/
+logs/
+*.log
+wandb/
+lightning_logs/
+
+# ==================== IDE / OS =====================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===================== Secrets =====================
+.env
+*.pem

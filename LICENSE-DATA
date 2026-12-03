@@ -1,0 +1,36 @@
+# Data License — Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+## What is covered
+
+The data files created by the authors of this project, including (but not
+limited to):
+
+- the physics feature cache under `data/cached_features/` (`*.npy` files),
+- any processed feature files, summaries, or tables we generated,
+
+are licensed under the **Creative Commons Attribution 4.0 International
+License (CC BY 4.0)**.
+
+- Human-readable summary: https://creativecommons.org/licenses/by/4.0/
+- Full legal text:       https://creativecommons.org/licenses/by/4.0/legalcode
+
+In short, you are free to **share** and **adapt** these files for any purpose,
+provided that you:
+
+1. give appropriate credit to the authors (cite the DualFusion paper),
+2. provide a link to the license,
+3. indicate if changes were made,
+4. do not apply additional legal restrictions.
+
+## What is NOT covered
+
+Raw third-party battery datasets (the `.pkl` files downloaded from the
+BatteryLife benchmark and its original sources) are **not** covered by this
+license. They remain under their original terms and must be attributed to
+their original publications. See the per-dataset README files distributed by
+BatteryLife and the original papers for details.
+
+## Warranty disclaimer
+
+The data is provided "as is", without warranty of any kind. The authors
+disclaim all liability for any use of the data.
